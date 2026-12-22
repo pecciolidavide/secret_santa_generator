@@ -1,7 +1,8 @@
 """
 Passo 2: legge _build/<anno>/pw.csv e wishlist/, abbina i partecipanti e genera
 in _build/<anno>/public/ il sito: index.html più una pagina <password>.html per ognuno
-(più netlify.toml, che dice a Netlify di pubblicare solo public/).
+(più netlify.toml, che dice a Netlify di pubblicare solo public/, e slide/, con lo
+script che genera la presentazione degli abbinamenti).
 
 L'abbinamento viene salvato in _build/<anno>/abbinamenti.csv: rilanciando lo script
 le pagine vengono rigenerate (es. dopo aver modificato una wishlist) SENZA cambiare
@@ -22,6 +23,7 @@ import common
 # Impostati da main() in base all'anno
 NOME_FILE_INPUT = FILE_ABBINAMENTI = CARTELLA_WISHLIST = CARTELLA_OUTPUT = None
 INDEX_TEMPLATE = os.path.join(common.RADICE, "template", "index.html")
+SLIDE_TEMPLATE = os.path.join(common.RADICE, "template", "slide")
 
 
 def leggi_dati(percorso_file):
@@ -165,6 +167,15 @@ def prepara_output(build):
     shutil.copy(INDEX_TEMPLATE, os.path.join(CARTELLA_OUTPUT, "index.html"))
 
 
+def copia_slide(build):
+    """Copia in slide/ il generatore della presentazione, senza toccare i file già presenti."""
+    destinazione = os.path.join(build, "slide")
+    os.makedirs(destinazione, exist_ok=True)
+    for nome in ("genera_slide.py", "slide.tex"):
+        if not os.path.exists(os.path.join(destinazione, nome)):
+            shutil.copy(os.path.join(SLIDE_TEMPLATE, nome), destinazione)
+
+
 def main():
     global NOME_FILE_INPUT, FILE_ABBINAMENTI, CARTELLA_WISHLIST, CARTELLA_OUTPUT
     p = common.parser("Abbina i partecipanti e genera il sito in _build/<anno>/.")
@@ -190,6 +201,7 @@ def main():
         print(f"Abbinamento esistente riutilizzato da {FILE_ABBINAMENTI}.")
 
     prepara_output(dati)
+    copia_slide(dati)
     for nome, password, *_ in persone:
         ricevente = abbinamenti[nome]
         scrivi_html(password, nome, ricevente, leggi_wishlist(ricevente))

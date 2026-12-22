@@ -1,0 +1,59 @@
+% Template delle slide del Secret Santa: genera_slide.py sostituisce @@ANNO@@ e @@SLIDE@@.
+% Colori, font e testi si cambiano qui.
+\documentclass[aspectratio=169]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[italian]{babel}
+\usepackage{mathpazo}
+\usepackage{adjustbox}
+\usepackage{tikz}
+
+\definecolor{rosso}{HTML}{9B1B23}
+\definecolor{verde}{HTML}{0F4D2E}
+\definecolor{oro}{HTML}{E8C15A}
+\definecolor{panna}{HTML}{FFF6E0}
+
+\usefonttheme{serif}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=panna}
+\setbeamersize{text margin left=0pt,text margin right=0pt}
+\hypersetup{pdfpagemode=FullScreen}
+
+% Cornice dorata su tutte le slide
+\setbeamertemplate{background}{%
+  \begin{tikzpicture}
+    \useasboundingbox (0,0) rectangle (\paperwidth,\paperheight);
+    \draw[oro,line width=1.2pt] (4mm,4mm) rectangle (\paperwidth-4mm,\paperheight-4mm);
+    \draw[oro,line width=.4pt] (5.2mm,5.2mm) rectangle (\paperwidth-5.2mm,\paperheight-5.2mm);
+  \end{tikzpicture}}
+
+% \gigante{altezza massima}{testo}: il più grande possibile, senza uscire dalla slide
+\newcommand{\gigante}[2]{%
+  \adjustbox{width=.84\paperwidth,totalheight=#1\paperheight,keepaspectratio}{%
+    \color{oro}\bfseries #2}}
+
+% \schermata{colore di sfondo}{contenuto}
+\newcommand{\schermata}[2]{{%
+  \setbeamercolor{background canvas}{bg=#1}%
+  \begin{frame}[plain]
+    \begin{tikzpicture}[remember picture,overlay]
+      \node[align=center,inner sep=0pt] at (current page.center) {#2};
+    \end{tikzpicture}
+  \end{frame}}}
+
+% \abbinamento{chi riceve}{chi regala}: due slide, domanda e risposta
+\newcommand{\abbinamento}[2]{%
+  \schermata{rosso}{%
+    \gigante{.3}{\MakeUppercase{#1},}\\[9mm]
+    {\Huge il suo \emph{Secret Santa} è\ldots}}%
+  \schermata{verde}{\gigante{.6}{\MakeUppercase{#2}}}}
+
+\begin{document}
+
+\schermata{rosso}{%
+  \gigante{.4}{Secret Santa}\\[9mm]
+  {\Huge Edizione @@ANNO@@}}
+
+@@SLIDE@@
+
+\end{document}

@@ -1,6 +1,6 @@
 # Secret Santa Generator
 
-Tutto il necessario per organizzare ogni anno un Secret Santa con un sito statico su Netlify: ogni partecipante inserisce la propria password e vede a chi deve fare il regalo, insieme alla wishlist di quella persona. Serve solo Python 3, senza dipendenze.
+Tutto il necessario per organizzare ogni anno un Secret Santa con un sito statico su Netlify: ogni partecipante inserisce la propria password e vede a chi deve fare il regalo, insieme alla wishlist di quella persona. Serve solo Python 3, senza dipendenze (più LaTeX, solo per le slide).
 
 Questa repo contiene solo gli script e il template. Tutto ciò che riguarda un anno, dati compresi, vive in `_build/<anno>/`, che è la working copy di una repo separata e privata, `secret_santa_<anno>`. Netlify pubblica **solo** la sottocartella `public/`.
 
@@ -8,9 +8,11 @@ Questa repo contiene solo gli script e il template. Tutto ciò che riguarda un a
 secret_santa_generator/
 ├── genera_pw.py  script.py  pubblica.py  common.py
 ├── template/index.html        pagina d'ingresso (copiata nel sito)
+├── template/slide/            generatore delle slide (copiato nella repo dell'anno)
 └── _build/                    ignorato da git in questa repo
     └── <anno>/                = repo secret_santa_<anno>
         ├── pw.csv  abbinamenti.csv  wishlist/    dati dell'anno (non pubblicati)
+        ├── slide/                                presentazione degli abbinamenti (non pubblicata)
         ├── netlify.toml                          publish = "public"
         └── public/                               il sito: index.html + <password>.html
 ```
@@ -78,6 +80,22 @@ Nessuno regala quindi a qualcuno della propria categoria. Se una categoria è mo
 ## Wishlist
 
 Una per persona, in `_build/<anno>/wishlist/<Nome>.txt`: un'idea per riga, testo o link. Le righe vuote e quelle che iniziano con `#` sono ignorate, i link diventano cliccabili. Nella pagina di chi regala compare la wishlist del ricevente; se è vuota compare "Nessuna wishlist indicata".
+
+## Slide degli abbinamenti
+
+```bash
+python3 _build/2027/slide/genera_slide.py [--anno 2027]
+```
+
+Crea `slide/secret_santa_<anno>.pdf`: un titolo e poi, per ogni persona, una slide "TIZIO, il suo *Secret Santa* è…" seguita da una con il solo nome di chi gli fa il regalo. L'ordine delle persone è casuale e cambia a ogni esecuzione. Se `pdflatex` non è installato viene scritto solo il `.tex`, da compilare per esempio su Overleaf.
+
+`script.py` copia `template/slide/` nella cartella dell'anno, senza sovrascrivere i file già presenti: `slide.tex` si può quindi personalizzare per la singola edizione. La cartella è autonoma: per aggiungerla a una repo già esistente basta copiarla accanto ad `abbinamenti.csv`.
+
+```bash
+cp -r template/slide <percorso>/secret_santa_2026/
+```
+
+Dopo `script.py --nuovo` le slide vanno rigenerate. `pubblica.py` salva anche `slide/` nella repo privata, ma non nel sito.
 
 ## `pubblica.py`
 
