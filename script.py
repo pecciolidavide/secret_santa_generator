@@ -8,7 +8,9 @@ L'abbinamento viene salvato in _build/<anno>/abbinamenti.csv: rilanciando lo scr
 le pagine vengono rigenerate (es. dopo aver modificato una wishlist) SENZA cambiare
 chi regala a chi. Per estrarre un nuovo abbinamento usa:  python3 script.py --nuovo
 
-Uso:  python3 script.py [--anno 2027] [--nuovo]
+Pagine senza wishlist:  python3 script.py --senza-wishlist
+
+Uso:  python3 script.py [--anno 2027] [--nuovo] [--senza-wishlist]
 """
 import csv
 import html
@@ -26,49 +28,51 @@ INDEX_TEMPLATE = os.path.join(common.RADICE, "template", "index.html")
 SLIDE_TEMPLATE = os.path.join(common.RADICE, "template", "slide")
 
 
+MAX_TENTATIVI = 100_000
+
+
 def leggi_dati(percorso_file):
-    """Legge un file con formato 'Nome, Password, Categoria;' e restituisce una lista di liste."""
-    matrice = []
+    """Legge un file con formato 'Nome, Password, Escluso1, Escluso2, ...;'.
+
+    Restituisce (persone, esclusioni): persone è la lista di [nome, password],
+    esclusioni è {nome: insieme delle persone a cui NON deve regalare}
+    (di solito quelle a cui fa già un regalo per conto suo)."""
+    persone, esclusioni = [], {}
     with open(percorso_file, "r", encoding="utf-8") as f:
         for blocco in f.read().split(";"):
             riga = blocco.strip()
             if riga:
-                matrice.append([item.strip() for item in riga.split(",")])
-    return matrice
+                nome, password, *esclusi = [item.strip() for item in riga.split(",")]
+                persone.append([nome, password])
+                esclusioni[nome] = {e for e in esclusi if e}
+    nomi = {p[0] for p in persone}
+    for nome, esclusi in esclusioni.items():
+        sconosciuti = esclusi - nomi
+        if sconosciuti:
+            sys.exit(f"Errore in {percorso_file}: {nome} esclude {', '.join(sorted(sconosciuti))}, "
+                     "che non è tra i partecipanti.")
+    return persone, esclusioni
 
 
-def organizza_per_categorie(matrice):
-    """Distribuisce le persone in liste con al massimo una persona per categoria."""
-    liste, categorie_per_lista = [], []
-    for riga in matrice:
-        nome = riga[0]
-        categoria = riga[2] if len(riga) > 2 else "SenzaCategoria"
-        for i in range(len(liste)):
-            if categoria not in categorie_per_lista[i]:
-                liste[i].append(nome)
-                categorie_per_lista[i].add(categoria)
-                break
-        else:
-            liste.append([nome])
-            categorie_per_lista.append({categoria})
-    return liste
+def valido(abbinamenti, esclusioni):
+    """Nessuno regala a se stesso, né a una persona esclusa, né c'è uno scambio reciproco."""
+    return all(r != d and r not in esclusioni[d] and abbinamenti[r] != d
+               for d, r in abbinamenti.items())
 
 
-def estrai_abbinamenti(persone):
-    """Restituisce {donatore: ricevente}: ogni lista viene mescolata e chiusa a cerchio."""
-    persone = random.sample(persone, len(persone))
-    abbinamenti = {}
-    for lista in organizza_per_categorie(persone):
-        if len(lista) < 3:
-            print(f"ATTENZIONE: lista con {len(lista)} persona/e {lista}: "
-                  "qualcuno regala a se stesso o c'è uno scambio reciproco.")
-        random.shuffle(lista)
-        for i, donatore in enumerate(lista):
-            abbinamenti[donatore] = lista[(i + 1) % len(lista)]
-    return abbinamenti
+def estrai_abbinamenti(persone, esclusioni):
+    """Restituisce {donatore: ricevente}, scelto a caso (uniformemente) tra tutti gli
+    abbinamenti validi: si mescolano i riceventi finché il risultato non rispetta i vincoli."""
+    nomi = [p[0] for p in persone]
+    for _ in range(MAX_TENTATIVI):
+        abbinamenti = dict(zip(nomi, random.sample(nomi, len(nomi))))
+        if valido(abbinamenti, esclusioni):
+            return abbinamenti
+    sys.exit("Errore: nessun abbinamento valido trovato. Le esclusioni in pw.csv "
+             "sono probabilmente troppe (o i partecipanti meno di 3).")
 
 
-def carica_abbinamenti(persone):
+def carica_abbinamenti(persone, esclusioni):
     """Legge abbinamenti.csv se esiste ed è coerente con pw.csv, altrimenti None."""
     if not os.path.exists(FILE_ABBINAMENTI):
         return None
@@ -77,6 +81,9 @@ def carica_abbinamenti(persone):
     nomi = {p[0] for p in persone}
     if set(abbinamenti) != nomi or set(abbinamenti.values()) != nomi:
         print("abbinamenti.csv non corrisponde più a pw.csv: estraggo un nuovo abbinamento.")
+        return None
+    if not valido(abbinamenti, esclusioni):
+        print("abbinamenti.csv non rispetta le esclusioni di pw.csv: estraggo un nuovo abbinamento.")
         return None
     return abbinamenti
 
@@ -137,7 +144,6 @@ TEMPLATE = """<!DOCTYPE html>
 <body>
     <div class="card">
         <h1>Ciao %%DONATORE%%, tu devi fare il regalo a <em class="highlight">%%RICEVENTE%%</em></h1>
-        <h2>Idee dalla sua wishlist</h2>
 %%WISHLIST%%
     </div>
 </body>
@@ -145,10 +151,13 @@ TEMPLATE = """<!DOCTYPE html>
 
 
 def scrivi_html(nome_file, donatore, ricevente, idee):
-    if idee:
-        wishlist = "        <ul>\n" + "\n".join(f"            <li>{voce_html(i)}</li>" for i in idee) + "\n        </ul>"
+    """idee=None: pagina senza la sezione wishlist."""
+    if idee is None:
+        wishlist = ""
+    elif idee:
+        wishlist = "        <h2>Idee dalla sua wishlist</h2>\n        <ul>\n" + "\n".join(f"            <li>{voce_html(i)}</li>" for i in idee) + "\n        </ul>"
     else:
-        wishlist = '        <p class="vuota">Nessuna wishlist indicata: libera fantasia!</p>'
+        wishlist = '        <h2>Idee dalla sua wishlist</h2>\n        <p class="vuota">Nessuna wishlist indicata: libera fantasia!</p>'
     pagina = (TEMPLATE.replace("%%DONATORE%%", html.escape(donatore))
                       .replace("%%RICEVENTE%%", html.escape(ricevente))
                       .replace("%%WISHLIST%%", wishlist))
@@ -180,6 +189,8 @@ def main():
     global NOME_FILE_INPUT, FILE_ABBINAMENTI, CARTELLA_WISHLIST, CARTELLA_OUTPUT
     p = common.parser("Abbina i partecipanti e genera il sito in _build/<anno>/.")
     p.add_argument("--nuovo", action="store_true", help="estrai un abbinamento nuovo")
+    p.add_argument("--senza-wishlist", action="store_true",
+                   help="genera le pagine senza la sezione wishlist")
     args = p.parse_args()
     dati = common.cartella_build(args.anno)
     NOME_FILE_INPUT = os.path.join(dati, "pw.csv")
@@ -188,13 +199,13 @@ def main():
     CARTELLA_OUTPUT = common.cartella_public(args.anno)
 
     try:
-        persone = leggi_dati(NOME_FILE_INPUT)
+        persone, esclusioni = leggi_dati(NOME_FILE_INPUT)
     except FileNotFoundError:
         sys.exit(f"Errore: '{NOME_FILE_INPUT}' non esiste. Lancia prima genera_pw.py --anno {args.anno}.")
 
-    abbinamenti = None if args.nuovo else carica_abbinamenti(persone)
+    abbinamenti = None if args.nuovo else carica_abbinamenti(persone, esclusioni)
     if abbinamenti is None:
-        abbinamenti = estrai_abbinamenti(persone)
+        abbinamenti = estrai_abbinamenti(persone, esclusioni)
         salva_abbinamenti(abbinamenti)
         print(f"Nuovo abbinamento salvato in {FILE_ABBINAMENTI}.")
     else:
@@ -202,9 +213,10 @@ def main():
 
     prepara_output(dati)
     copia_slide(dati)
-    for nome, password, *_ in persone:
+    for nome, password in persone:
         ricevente = abbinamenti[nome]
-        scrivi_html(password, nome, ricevente, leggi_wishlist(ricevente))
+        idee = None if args.senza_wishlist else leggi_wishlist(ricevente)
+        scrivi_html(password, nome, ricevente, idee)
     print(f"Generate {len(persone)} pagine in {CARTELLA_OUTPUT}/. Pubblica con: python3 pubblica.py --anno {args.anno}")
 
 

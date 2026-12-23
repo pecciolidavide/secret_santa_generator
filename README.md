@@ -35,9 +35,9 @@ I dati dell'anno sono salvati su GitHub dal passo 4, nella repo `secret_santa_<a
 python3 genera_pw.py [--anno 2027]
 ```
 
-Chiede nome e categoria di ogni partecipante (invio vuoto sul nome per terminare) e crea in `_build/<anno>/`:
+Chiede i nomi dei partecipanti (invio vuoto sul nome per terminare), poi per ognuno a chi **non** deve fare il regalo (es. il partner, o chi riceve già un suo regalo per conto suo), e crea in `_build/<anno>/`:
 
-- `pw.csv`, con una riga `Nome, Password, Categoria;` per persona e password casuali di 12 caratteri;
+- `pw.csv`, con una riga `Nome, Password, Escluso1, Escluso2, ...;` per persona e password casuali di 12 caratteri;
 - `wishlist/<Nome>.txt`, un file con un commento d'istruzioni per ogni persona. Quelli già esistenti non vengono toccati.
 
 Se `pw.csv` esiste già chiede conferma prima di sovrascriverlo. Servono almeno 3 partecipanti. I nomi non possono contenere `,` `;` `/` `\` né iniziare con un punto, e non possono essere doppi.
@@ -45,18 +45,18 @@ Se `pw.csv` esiste già chiede conferma prima di sovrascriverlo. Servono almeno 
 Se preferisci scrivere `pw.csv` a mano, il formato è:
 
 ```
-Anna, x7Kq2mP9aZt4, A;
-Bruno, Gd83LwQ1rVn2, A;
-Chiara, uYe40TbHs6c1, B;
+Anna, x7Kq2mP9aZt4, Bruno;
+Bruno, Gd83LwQ1rVn2, Anna, Chiara;
+Chiara, uYe40TbHs6c1;
 Dario, 2JfNx8WzKo5m;
 ```
 
-La categoria è opzionale: chi non la ha finisce in `SenzaCategoria`.
+Dopo la password vengono, separate da virgola, le persone a cui quel partecipante non deve regalare (anche nessuna). L'esclusione vale **in una sola direzione**: nell'esempio Bruno non regala a Chiara, ma Chiara può regalare a Bruno. Per una coppia va indicata da entrambe le parti, come Anna e Bruno. I nomi esclusi devono essere tra i partecipanti, altrimenti `script.py` si ferma.
 
 ## `script.py`
 
 ```bash
-python3 script.py [--anno 2027] [--nuovo]
+python3 script.py [--anno 2027] [--nuovo] [--senza-wishlist]
 ```
 
 Legge `pw.csv` e `wishlist/`, abbina i partecipanti, salva l'abbinamento in `abbinamenti.csv` e scrive in `_build/<anno>/public/` `index.html` più una pagina `<password>.html` per ciascuno, e `netlify.toml` nella cartella dell'anno. Le pagine vecchie in `public/` vengono eliminate prima.
@@ -66,16 +66,21 @@ Legge `pw.csv` e `wishlist/`, abbina i partecipanti, salva l'abbinamento in `abb
 | `python3 script.py` la prima volta | Estrae l'abbinamento, lo salva e genera il sito |
 | `python3 script.py` con `abbinamenti.csv` presente | **Riutilizza** l'abbinamento e rigenera solo le pagine: serve dopo aver modificato una wishlist, senza cambiare chi regala a chi |
 | `python3 script.py --nuovo` | Ignora `abbinamenti.csv`, estrae un abbinamento nuovo, lo salva e rigenera il sito |
+| `python3 script.py --senza-wishlist` | Come sopra, ma le pagine dicono solo a chi fare il regalo, senza la sezione wishlist. Si combina con `--nuovo` |
 
 Se `pw.csv` cambia (persone aggiunte o tolte), l'abbinamento salvato non corrisponde più e viene rifatto da capo, con un messaggio. Se manca `pw.csv` lo script si ferma.
 
 ### Come avviene l'abbinamento
 
-1. Gli elenchi vengono mescolati.
-2. Le persone sono distribuite in più liste, con **al massimo una persona per categoria** in ogni lista.
-3. Ogni lista viene rimescolata e chiusa a cerchio: ognuno regala alla persona successiva, l'ultimo alla prima.
+I riceventi vengono mescolati a caso finché l'abbinamento non rispetta tre regole:
 
-Nessuno regala quindi a qualcuno della propria categoria. Se una categoria è molto più numerosa delle altre, una lista può restare con meno di 3 persone: lo script stampa un avviso, perché qualcuno regalerebbe a se stesso o ci sarebbe uno scambio reciproco. In quel caso rilancia con `--nuovo` o cambia le categorie.
+1. nessuno regala a se stesso;
+2. nessuno regala a una persona che ha escluso in `pw.csv`;
+3. non ci sono scambi reciproci (se A regala a B, B non regala ad A).
+
+L'abbinamento è quindi scelto a caso, con uguale probabilità, tra tutti quelli validi. Se dopo 100 000 tentativi non ne trova uno, lo script si ferma: le esclusioni sono troppe.
+
+Un abbinamento salvato che non rispetta più le esclusioni di `pw.csv` (perché le hai cambiate) viene rifatto da capo, con un messaggio.
 
 ## Wishlist
 

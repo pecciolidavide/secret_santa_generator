@@ -1,6 +1,6 @@
 """
 Passo 1: chiede i partecipanti e crea, in _build/<anno>/:
-  - pw.csv                  (Nome, Password, Categoria;)
+  - pw.csv                  (Nome, Password, Escluso1, Escluso2, ...;)
   - wishlist/<Nome>.txt     (un file vuoto da compilare per ogni persona)
 
 Uso:  python3 genera_pw.py [--anno 2027]
@@ -30,27 +30,45 @@ def genera_password(gia_usate):
 
 
 def chiedi_partecipanti():
-    print("Inserisci i partecipanti, uno alla volta. Invio vuoto sul nome per terminare.")
-    print("La categoria serve a evitare abbinamenti tra persone dello stesso gruppo")
-    print("(es. coppie o familiari): chi ha la stessa categoria non si regala a vicenda.")
-    print("Lasciala vuota se non serve.\n")
-    persone = []
+    print("Inserisci i partecipanti, uno alla volta. Invio vuoto sul nome per terminare.\n")
+    nomi = []
     while True:
-        nome = input(f"Nome #{len(persone) + 1}: ").strip()
+        nome = input(f"Nome #{len(nomi) + 1}: ").strip()
         if not nome:
             break
         if any(c in nome for c in ",;/\\") or nome.startswith("."):
             print("  Il nome non può contenere , ; / \\ né iniziare con un punto.")
             continue
-        if any(p[0].lower() == nome.lower() for p in persone):
+        if any(n.lower() == nome.lower() for n in nomi):
             print("  Nome già inserito.")
             continue
-        categoria = input("  Categoria (opzionale): ").strip()
-        if any(c in categoria for c in ",;"):
-            print("  La categoria non può contenere virgole o punti e virgola.")
-            continue
-        persone.append((nome, categoria))
-    return persone
+        nomi.append(nome)
+    return nomi
+
+
+def chiedi_esclusioni(nomi):
+    """Per ogni persona, chiede a chi NON deve regalare (es. a chi fa già un regalo)."""
+    print("\nPer ognuno, scrivi a chi NON deve fare il regalo nel Secret Santa")
+    print("(es. il partner o chi riceve già un suo regalo), separati da virgola.")
+    print("Lascia vuoto se nessuno. Vale in una sola direzione: se serve anche")
+    print("il contrario, indicalo anche per l'altra persona.\n")
+    per_minuscolo = {n.lower(): n for n in nomi}
+    esclusioni = {}
+    for nome in nomi:
+        while True:
+            risposta = input(f"{nome} non regala a: ").strip()
+            voci = [v.strip() for v in risposta.split(",") if v.strip()]
+            sconosciuti = [v for v in voci if v.lower() not in per_minuscolo]
+            if sconosciuti:
+                print(f"  Non tra i partecipanti: {', '.join(sconosciuti)}.")
+                continue
+            esclusi = [per_minuscolo[v.lower()] for v in voci]
+            if nome in esclusi:
+                print("  Nessuno regala comunque a se stesso: non serve indicarlo.")
+                esclusi.remove(nome)
+            esclusioni[nome] = list(dict.fromkeys(esclusi))
+            break
+    return esclusioni
 
 
 def main():
@@ -66,18 +84,18 @@ def main():
             print("Annullato.")
             return
 
-    persone = chiedi_partecipanti()
-    if len(persone) < 3:
+    nomi = chiedi_partecipanti()
+    if len(nomi) < 3:
         print("Servono almeno 3 partecipanti. Nessun file scritto.")
         return
+    esclusioni = chiedi_esclusioni(nomi)
 
     usate = set()
     righe = []
-    for nome, categoria in persone:
+    for nome in nomi:
         pw = genera_password(usate)
         usate.add(pw)
-        # Senza categoria il campo viene omesso: lo script li metterà in 'SenzaCategoria'
-        campi = [nome, pw] + ([categoria] if categoria else [])
+        campi = [nome, pw] + esclusioni[nome]
         righe.append(", ".join(campi) + ";")
 
     os.makedirs(dati, exist_ok=True)
@@ -86,7 +104,7 @@ def main():
 
     os.makedirs(cartella_wishlist, exist_ok=True)
     nuove = 0
-    for nome, _ in persone:
+    for nome in nomi:
         percorso = os.path.join(cartella_wishlist, f"{nome}.txt")
         if os.path.exists(percorso):  # non sovrascrivere liste già compilate
             continue
@@ -94,7 +112,7 @@ def main():
             f.write(INTESTAZIONE_WISHLIST.format(nome=nome))
         nuove += 1
 
-    print(f"\nScritto {file_output} con {len(persone)} partecipanti.")
+    print(f"\nScritto {file_output} con {len(nomi)} partecipanti.")
     print(f"Create {nuove} wishlist in {cartella_wishlist}/ (quelle già esistenti non sono state toccate).")
 
 
